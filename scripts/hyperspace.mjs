@@ -113,8 +113,12 @@ export async function launchHyperspace(selection) {
         ui.notifications.warn("Choose a destination other than the clip scenes.");
         return;
     }
+    if (sceneIds.some(id => game.scenes.get(id).tokenVision)) {
+        ui.notifications.warn("Disable Token Vision on the clip scenes so players can see the video.");
+    }
 
     launching = true;
+    let lastCueId;
     try {
         const preloads = [...new Set([...sceneIds, targetId])].map(id => game.scenes.preload(id, { broadcast: true }));
         await untilAborted(Promise.allSettled(preloads), AbortSignal.timeout(PRELOAD_TIMEOUT_MS));
@@ -123,7 +127,6 @@ export async function launchHyperspace(selection) {
             ui.notifications.warn("Another GM started a hyperspace jump.");
             return;
         }
-        let lastCueId;
         let skippedClip = false;
         for (const id of sceneIds) {
             if (lastCueId && game.settings.get(MODULE_ID, SETTING)?.id !== lastCueId) return;
@@ -142,12 +145,16 @@ export async function launchHyperspace(selection) {
         // An activation can be ignored by a client whose canvas is still loading a clip.
         // The arrival cue cancels that clip and lets those clients converge when their canvas is idle.
         if (!lastCueId || game.settings.get(MODULE_ID, SETTING)?.id === lastCueId) {
-            const arrival = await publishCue("arrival", targetId, fallback);
-            if (arrival) await receiveCue(arrival, game.user.id);
+            await publishCue("arrival", targetId, fallback);
         }
     } catch (error) {
         console.error(`${MODULE_ID} | Hyperspace jump failed`, error);
-        ui.notifications.warn("The hyperspace jump could not finish. You can activate the destination from the Scenes tab.");
+        ui.notifications.warn("The hyperspace jump could not finish. Choose an available destination in the Scenes tab.");
+        if (lastCueId && game.settings.get(MODULE_ID, SETTING)?.id === lastCueId) {
+            await publishCue("arrival", game.scenes.active?.id ?? null).catch(recoveryError => {
+                console.error(`${MODULE_ID} | Could not return viewers to the active scene`, recoveryError);
+            });
+        }
     } finally {
         launching = false;
     }
@@ -177,37 +184,48 @@ function receiveCue(cue, userId) {
     if (!Number.isFinite(remaining) || remaining <= 0) return false;
     if (cue.id === playback?.id) return playback.result;
 
-    playback?.controller.abort();
+    const previous = playback;
+    previous?.controller.abort();
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(Math.min(remaining, CUE_LIFETIME_MS))]);
-    const result = playCue(cue, signal).catch(error => {
-        console.warn(`${MODULE_ID} | Could not view hyperspace scene ${cue.sceneId}`, error);
-        return false;
-    });
+    // Clip playback has a deadline, but viewers who already received the arrival
+    // should still catch up if their current canvas draw takes longer.
+    const signal = cue.phase === "clip"
+        ? AbortSignal.any([controller.signal, AbortSignal.timeout(Math.min(remaining, CUE_LIFETIME_MS))])
+        : controller.signal;
+    const result = Promise.resolve(previous?.result)
+        .then(() => playCue(cue, signal))
+        .catch(error => {
+            console.warn(`${MODULE_ID} | Could not view hyperspace scene ${cue.sceneId}`, error);
+            return false;
+        });
     playback = { id: cue.id, controller, result };
     return result;
 }
 
 async function playCue(cue, signal) {
     if (!canvas.initialized || game.settings.get("core", "noCanvas")) return false;
-    const scene = game.scenes.get(cue.sceneId);
-    if (!scene) return false;
-
-    // Core's canvasReady fires before canvas.loading is cleared; Scene.view() needs an idle canvas.
-    while (canvas.loading && !signal.aborted) await new Promise(resolve => setTimeout(resolve, 50));
-    if (signal.aborted) return false;
-
     const clip = cue.phase === "clip";
-    const options = viewOptions(!clip && cue.fallback === true);
-    if (clip && scene.initialLevel) options.level = scene.initialLevel.id;
-    if (!canvas.ready || canvas.scene?.id !== scene.id || (options.level && options.level !== canvas.level?.id)) {
-        await untilAborted(scene.view(options), signal);
-    }
-    if (signal.aborted || !canvas.ready || canvas.scene?.id !== scene.id) return false;
-    if (!clip) return true;
+    while (!signal.aborted) {
+        // Core's canvasReady fires before canvas.loading is cleared; Scene.view() needs an idle canvas.
+        while (canvas.loading && !signal.aborted) await new Promise(resolve => setTimeout(resolve, 100));
+        if (signal.aborted) return false;
 
-    const video = canvas.primary?.backgroundSource;
-    return video instanceof HTMLVideoElement && playVideoOnce(video, signal);
+        const scene = clip ? game.scenes.get(cue.sceneId) : game.scenes.active;
+        if (!scene) return false;
+        const options = viewOptions(!clip && cue.sceneId === scene.id && cue.fallback === true);
+        if (clip && scene.initialLevel) options.level = scene.initialLevel.id;
+        if (!canvas.ready || canvas.scene?.id !== scene.id || (options.level && options.level !== canvas.level?.id)) {
+            await untilAborted(scene.view(options), signal);
+        }
+        if (signal.aborted) return false;
+        if (!clip && game.scenes.active?.id !== scene.id) continue;
+        if (!canvas.ready || canvas.scene?.id !== scene.id) return false;
+        if (!clip) return true;
+
+        const video = canvas.primary?.backgroundSource;
+        return video instanceof HTMLVideoElement && playVideoOnce(video, signal);
+    }
+    return false;
 }
 
 function viewOptions(fallback) {

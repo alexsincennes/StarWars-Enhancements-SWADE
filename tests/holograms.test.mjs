@@ -56,3 +56,20 @@ test("no selection prompts the GM to select a token", async () => {
     await toggleHolograms();
     assert.match(warnings[0], /select.*token/i);
 });
+
+test("each token's toggle direction is determined before any updates begin", async () => {
+    const first = { filters: [] };
+    const second = { filters: [] };
+    tokenWorld({ tokens: [second] });
+    await toggleHolograms();
+
+    const originalAdd = TokenMagic.addUpdateFilters;
+    TokenMagic.addUpdateFilters = async (token, filters) => {
+        if (token === first) second.filters = [];
+        await originalAdd(token, filters);
+    };
+    canvas.tokens.controlled = [first, second];
+    await toggleHolograms();
+    assert.equal(first.filters.length, 4);
+    assert.deepEqual(second.filters, []);
+});

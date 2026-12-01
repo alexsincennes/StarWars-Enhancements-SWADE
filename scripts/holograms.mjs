@@ -98,9 +98,10 @@ export async function toggleHolograms() {
     toggling = true;
     let failures = 0;
     try {
-        for (const token of [...tokens]) {
+        const selection = tokens.map(token => ({ token, wasHologram: api.hasFilterId(token, FILTER_ID) }));
+        for (const { token, wasHologram } of selection) {
             try {
-                if (api.hasFilterId(token, FILTER_ID)) await api.deleteFilters(token, FILTER_ID);
+                if (wasHologram) await api.deleteFilters(token, FILTER_ID);
                 else await api.addUpdateFilters(token, structuredClone(FILTERS));
             } catch (error) {
                 failures++;

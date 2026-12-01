@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { launchHyperspace, registerHyperspace } from "../scripts/hyperspace.mjs";
 
-function sceneWorld({ playback = "normal" } = {}) {
+function sceneWorld({ playback = "normal", onPlay } = {}) {
     const events = [];
     const warnings = [];
     const videos = new Map();
@@ -25,7 +25,9 @@ function sceneWorld({ playback = "normal" } = {}) {
         }
 
         async play() {
+            this.paused = false;
             events.push(["play", this.id, this.currentTime, this.loop]);
+            onPlay?.(this);
             startedPlayback();
             if (playback === "blocked") throw new Error("Autoplay denied");
             if (playback === "stalled") return new Promise(() => {});
@@ -41,8 +43,8 @@ function sceneWorld({ playback = "normal" } = {}) {
     }
 
     const scenes = new Map();
-    for (const id of ["enter-scene", "exit-scene", "destination"]) {
-        const video = id === "destination" ? null : new SceneVideo(id);
+    for (const id of ["origin", "enter-scene", "exit-scene", "destination"]) {
+        const video = id.endsWith("-scene") ? new SceneVideo(id) : null;
         if (video) videos.set(id, video);
         scenes.set(id, {
             id,
@@ -59,6 +61,7 @@ function sceneWorld({ playback = "normal" } = {}) {
             },
         });
     }
+    scenes.active = scenes.get("origin");
     scenes.preload = async (id, options) => events.push(["preload", id, options.broadcast]);
 
     Object.assign(globalThis, {
@@ -90,8 +93,8 @@ function sceneWorld({ playback = "normal" } = {}) {
         warnings,
         playing,
         videos,
-        receive(phase, sceneId, sender = "gm") {
-            return setting.onChange({ id: randomUUID(), phase, sceneId, expiresAt: Date.now() + 1000 }, {}, sender);
+        receive(phase, sceneId, sender = "gm", lifetime = 1000) {
+            return setting.onChange({ id: randomUUID(), phase, sceneId, expiresAt: Date.now() + lifetime }, {}, sender);
         },
     };
 }
@@ -149,6 +152,7 @@ test("a stuck client clip is cancelled by arrival, which waits for the canvas to
     const leg = receive("clip", "enter-scene");
     await playing;
     canvas.loading = true;
+    game.scenes.active = game.scenes.get("destination");
     const arrival = receive("arrival", "destination");
     assert.ok(!events.some(([type, id]) => type === "view" && id === "destination"));
     canvas.loading = false;
@@ -162,4 +166,58 @@ test("a cue from a player does not move the canvas", async () => {
     const { receive, events } = sceneWorld();
     await receive("clip", "enter-scene", "player");
     assert.deepEqual(events, []);
+});
+
+test("players already awaiting an arrival catch up even if their canvas loads after the cue expires", async () => {
+    const { receive } = sceneWorld();
+    canvas.loading = true;
+    game.scenes.active = game.scenes.get("destination");
+    const arrival = receive("arrival", "destination", "gm", 15);
+    const draw = new Promise(resolve => setTimeout(() => {
+        canvas.loading = false;
+        resolve();
+    }, 65));
+    await Promise.all([arrival, draw]);
+    assert.equal(canvas.scene?.id, "destination");
+});
+
+test("an arrival delayed by loading converges on the currently active scene", async () => {
+    const { receive } = sceneWorld();
+    canvas.loading = true;
+    game.scenes.active = game.scenes.get("destination");
+    const arrival = receive("arrival", "destination");
+    game.scenes.active = game.scenes.get("origin");
+    canvas.loading = false;
+    await arrival;
+    assert.equal(canvas.scene?.id, "origin");
+});
+
+test("replaying the same clip waits for the earlier playback to release the video", async () => {
+    const { receive, playing, videos } = sceneWorld({ playback: "stalled" });
+    const first = receive("clip", "enter-scene");
+    await playing;
+    const second = receive("clip", "enter-scene");
+    await first;
+    const video = videos.get("enter-scene");
+    assert.equal(video.loop, false);
+    assert.equal(video.paused, false);
+    video.ended = true;
+    video.dispatchEvent(new Event("ended"));
+    assert.equal(await second, true);
+    assert.equal(video.loop, true);
+});
+
+test("a destination removed during a clip returns viewers to the active scene", async t => {
+    t.mock.method(console, "error", () => {});
+    sceneWorld({ onPlay: () => game.scenes.delete("destination") });
+    await launchHyperspace({ mode: "enter", enterId: "enter-scene", targetId: "destination" });
+    assert.equal(canvas.scene?.id, "origin");
+});
+
+test("clip scenes with Token Vision enabled tell the GM how to make playback visible", async () => {
+    const { warnings } = sceneWorld();
+    game.scenes.get("enter-scene").tokenVision = true;
+    await launchHyperspace({ mode: "enter", enterId: "enter-scene", targetId: "destination" });
+    assert.match(warnings[0], /Token Vision/i);
+    assert.equal(game.scenes.get("enter-scene").tokenVision, true);
 });

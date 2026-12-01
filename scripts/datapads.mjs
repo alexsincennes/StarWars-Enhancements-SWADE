@@ -14,7 +14,7 @@ const TEMPLATES = {
         content: `
             <div class="swe-datapad swe-datapad--large">
                 <h2>Datapad dossier</h2>
-                <p>Enter a briefing, briefing images, or mission notes here.</p>
+                <p>Add briefing notes, images, or a mission outline here.</p>
             </div>`,
     },
     bounty: {
