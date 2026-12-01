@@ -10,9 +10,9 @@ On the Foundry VTT **Setup** screen, go to **Add-on Modules** and click **Instal
 https://github.com/alexsincennes/StarWars-Enhancements-SWADE/releases/latest/download/module.json
 ```
 
-If prompted, let Foundry install the required dependencies: [Token Magic FX](https://foundryvtt.com/packages/tokenmagic) and its dependency [libWrapper](https://foundryvtt.com/packages/lib-wrapper).
+If prompted, click **Install selected Dependencies Automatically** to install [Token Magic FX](https://foundryvtt.com/packages/tokenmagic) and its dependency [libWrapper](https://foundryvtt.com/packages/lib-wrapper).
 
-Launch your SWADE world as a GM and go to **Game Settings → Manage Modules**. Check **Star Wars Enhancements for SWADE**, accept the prompt to enable any required dependencies, and click **Save Module Settings**.
+Launch your SWADE world as a GM and open **Settings → Module Management** in the sidebar. Check **Star Wars Enhancements for SWADE** and click **Activate** if Foundry prompts you to enable its dependencies. Click **Save Module Settings** and confirm the reload.
 
 ## Journal pages
 
