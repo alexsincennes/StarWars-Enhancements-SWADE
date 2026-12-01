@@ -9,6 +9,12 @@ test("the local manifest loads the module and adds only GM tools in a SWADE worl
     assert.ok(manifest.relationships.systems.some(system => system.id === "swade"));
     assert.ok(manifest.relationships.recommends.some(module => module.id === "tokenmagic"));
     assert.ok(!manifest.relationships.requires?.length);
+    const english = manifest.languages?.find(language => language.lang === "en");
+    assert.ok(english, "The page type labels are available in Foundry's Create Page dialog");
+    const translation = JSON.parse(await readFile(new URL(english.path, root), "utf8"));
+    const pageTypes = Object.keys(manifest.documentTypes?.JournalEntryPage ?? {});
+    const labels = translation.TYPES?.JournalEntryPage?.[manifest.id];
+    assert.deepEqual(pageTypes.map(type => labels?.[type]).sort(), ["Bounty", "Datapad", "Large Datapad"]);
 
     const initializers = new Map();
     const hooks = new Map();
@@ -27,6 +33,7 @@ test("the local manifest loads the module and adds only GM tools in a SWADE worl
     for (const entryPoint of manifest.esmodules) await import(new URL(entryPoint, root));
     initializers.get("init")();
     assert.equal(settings.get(`${manifest.id}.hyperspaceCue`).scope, "world");
+    assert.equal(typeof hooks.get("preCreateJournalEntryPage"), "function");
 
     const controls = { tokens: { tools: { select: { order: 1 } } } };
     const addTools = hooks.get("getSceneControlButtons");
@@ -37,7 +44,7 @@ test("the local manifest loads the module and adds only GM tools in a SWADE worl
     game.user.isGM = true;
     addTools(controls);
     const tools = Object.values(controls.tokens.tools).filter(tool => tool.button);
-    assert.deepEqual(tools.map(tool => tool.title), ["New datapad journal", "Hyperspace transition", "Toggle token hologram"]);
+    assert.deepEqual(tools.map(tool => tool.title), ["Hyperspace transition", "Toggle token hologram"]);
     assert.ok(tools.every(tool => typeof tool.onChange === "function"));
     assert.equal(controls.tokens.tools.select.order, 1);
 

@@ -12,11 +12,14 @@ ln -s "$PWD" "$HOME/.local/share/FoundryVTT/Data/modules/star-wars-enhancements-
 
 Restart Foundry, open your SWADE world, and enable **Star Wars Enhancements for SWADE** in **Manage Modules**.
 
-## GM tools
+## Journal pages
+
+Open an existing journal and choose **Add Page**. In the **Create Page** dialog, set **Type** to **Datapad**, **Large Datapad**, or **Bounty**. The new page uses the usual journal text editor and inherits the journal’s permissions. Use the editor to add content or replace the bounty image.
+
+## GM canvas tools
 
 Open **Token Controls** on the left side of the canvas.
 
-- **New datapad journal** creates a Datapad, Large datapad, or Bounty as a private, editable journal with the original artwork. Use the journal editor to add content or replace the bounty image. Share the finished handout using Foundry’s journal permissions or **Show Players**.
 - **Hyperspace transition** runs **Quick Jump** (entry then exit), **Enter Hyperspace** (entry only), or **Exit Hyperspace** (exit only). Select a destination and start the jump; the bundled clips play over the current view before the destination activates. Override either clip with a scene that has a short video as its initial level’s background, with **Token Vision** off. Skipping a clip or failing to play it uses Foundry’s native transition at arrival.
 - **Toggle token hologram** adds or removes the cyan glow, scanlines, and flicker on each selected token. Install and enable [Token Magic FX](https://foundryvtt.com/packages/tokenmagic) and its dependency libWrapper. Token Magic FX 0.8.4 is the reference V14 release. Unrelated Token Magic filters stay in place.
 

@@ -1,0 +1,11 @@
+{
+    "TYPES": {
+        "JournalEntryPage": {
+            "star-wars-enhancements-swade": {
+                "datapad": "Datapad",
+                "large-datapad": "Large Datapad",
+                "bounty": "Bounty"
+            }
+        }
+    }
+}

@@ -1,4 +1,4 @@
-import { openDatapadDialog } from "./datapads.mjs";
+import { prepareDatapadPage } from "./datapads.mjs";
 import { toggleHolograms } from "./holograms.mjs";
 import { openHyperspaceDialog, registerHyperspace } from "./hyperspace.mjs";
 import { MODULE_ID } from "./module-id.mjs";
@@ -6,6 +6,7 @@ import { MODULE_ID } from "./module-id.mjs";
 Hooks.once("init", () => {
     if (game.system.id !== "swade") return;
     registerHyperspace();
+    Hooks.on("preCreateJournalEntryPage", prepareDatapadPage);
     Hooks.on("getSceneControlButtons", addTools);
 });
 
@@ -15,7 +16,6 @@ function addTools(controls) {
 
     let order = Math.max(0, ...Object.values(tools).map(tool => tool.order));
     for (const [id, title, icon, action] of [
-        ["datapad", "New datapad journal", "fa-solid fa-tablet-screen-button", openDatapadDialog],
         ["hyperspace", "Hyperspace transition", "fa-solid fa-shuttle-space", openHyperspaceDialog],
         ["hologram", "Toggle token hologram", "fa-solid fa-satellite-dish", toggleHolograms],
     ]) {

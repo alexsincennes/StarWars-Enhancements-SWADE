@@ -1,83 +1,68 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as datapads from "../scripts/datapads.mjs";
 
-import { openDatapadDialog } from "../scripts/datapads.mjs";
-
-function journalWorld(t, { isGM = true, choice } = {}) {
-    const created = [];
-    const rendered = [];
-    const entry = { sheet: { render: options => rendered.push(options) } };
-    t.mock.method(globalThis, "fetch", () => assert.fail("Journal templates should be available offline"));
-    Object.assign(globalThis, {
-        game: { user: { isGM } },
-        CONST: {
-            DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0 },
-            JOURNAL_ENTRY_PAGE_FORMATS: { HTML: 1 },
-        },
-        foundry: {
-            applications: { api: { DialogV2: {
-                wait: ({ buttons }) => choice && buttons.find(button => button.action === "create").callback(
-                    null,
-                    { form: { elements: {
-                        template: { value: choice.template },
-                        title: { value: choice.title ?? "" },
-                    } } },
-                ),
-            } } },
-            documents: { JournalEntry: { implementation: {
-                create: async data => {
-                    created.push(data);
-                    return entry;
-                },
-            } } },
-        },
-    });
-    return { created, rendered };
+class ForcedReplacement {
+    constructor(value) {
+        this.value = value;
+    }
 }
 
-test("each choice creates and opens a private, editable journal with the intended template", async t => {
-    for (const [template, name, wrapper] of [
-        ["datapad", "Datapad", "swe-datapad"],
-        ["large", "Large datapad", "swe-datapad--large"],
-        ["bounty", "Bounty", "swe-datapad--bounty"],
+function createPage(data) {
+    const stored = { ...structuredClone(data) };
+    globalThis.CONST = { JOURNAL_ENTRY_PAGE_FORMATS: { HTML: 1, MARKDOWN: 2 } };
+    globalThis.foundry = { data: { operators: { ForcedReplacement } } };
+    const page = {
+        updateSource(changes) {
+            assert.ok(changes.system instanceof ForcedReplacement, "Foundry requires system replacement when changing type");
+            Object.assign(stored, changes, { system: changes.system.value });
+        },
+    };
+    assert.equal(typeof datapads.prepareDatapadPage, "function");
+    datapads.prepareDatapadPage(page, data);
+    return stored;
+}
+
+test("each Create Page template becomes an editable text page with the selected template and page name", async t => {
+    for (const [template, wrapper] of [
+        ["datapad", /^<div class="swe-datapad">/],
+        ["large-datapad", /^<div class="swe-datapad swe-datapad--large">/],
+        ["bounty", /^<div class="swe-datapad swe-datapad--bounty">/],
     ]) {
-        await t.test(template, async t => {
-            const { created, rendered } = journalWorld(t, { choice: { template } });
-            await openDatapadDialog();
-            assert.equal(created.length, 1);
-            const [journal] = created;
-            assert.equal(journal.name, name);
-            assert.equal(journal.ownership.default, 0);
-            assert.equal(journal.pages.length, 1);
-            const [page] = journal.pages;
+        await t.test(template, () => {
+            const name = "Signal <3";
+            const page = createPage({
+                type: `star-wars-enhancements-swade.${template}`,
+                name,
+                sort: 100000,
+                category: "existingCategory",
+            });
             assert.equal(page.type, "text");
+            assert.equal(page.name, name);
+            assert.equal(page.sort, 100000);
+            assert.equal(page.category, "existingCategory");
+            assert.equal(page.ownership, undefined, "Page uses native inheritance from the current journal");
             assert.equal(page.text.format, 1);
-            assert.match(page.text.content, new RegExp(`\\b${wrapper}\\b`));
+            assert.match(page.text.content, wrapper);
+            assert.ok(!page.text.content.includes(name));
             if (template === "bounty") {
                 assert.match(page.text.content, /<table>/);
                 assert.match(page.text.content, /<img [^>]*src="[^"]*assets\/upstream\/artwork\/planet\.png"/);
             }
-            assert.deepEqual(rendered, [{ force: true }]);
         });
     }
 });
 
-test("cancelling the dialog creates no journal", async t => {
-    const { created } = journalWorld(t);
-    await openDatapadDialog();
-    assert.deepEqual(created, []);
+test("ordinary text pages and other modules' page types are left alone", () => {
+    for (const type of ["text", "image", "other-module.headquarters"]) {
+        const data = { type, name: "Report", text: { content: "<p>Existing content</p>", format: 1 } };
+        assert.deepEqual(createPage(data), data);
+    }
 });
 
-test("a non-GM cannot create a handout through the dialog entry point", async t => {
-    const { created } = journalWorld(t, { isGM: false, choice: { template: "bounty" } });
-    await openDatapadDialog();
-    assert.deepEqual(created, []);
-});
-
-test("a user-supplied title is used as the document name without being embedded in the HTML", async t => {
-    const title = "Signal <3";
-    const { created } = journalWorld(t, { choice: { template: "datapad", title: ` ${title} ` } });
-    await openDatapadDialog();
-    assert.equal(created[0].name, title);
-    assert.ok(!created[0].pages[0].text.content.includes(title));
+test("a datapad created with supplied text preserves that text and its format", () => {
+    const text = { markdown: "# Edited briefing", format: 2 };
+    const page = createPage({ type: "star-wars-enhancements-swade.datapad", text });
+    assert.equal(page.type, "text");
+    assert.deepEqual(page.text, text);
 });
