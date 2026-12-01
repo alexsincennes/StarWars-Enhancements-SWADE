@@ -1,0 +1,19 @@
+{
+    "id": "star-wars-enhancements-swade",
+    "title": "Star Wars Enhancements for SWADE",
+    "description": "Editable datapads and bounties, hyperspace scene transitions, and holographic tokens.",
+    "version": "0.1.0",
+    "compatibility": {
+        "minimum": "14",
+        "verified": "14",
+        "maximum": "14"
+    },
+    "esmodules": ["scripts/main.mjs"],
+    "styles": [{ "src": "styles/datapads.css" }],
+    "relationships": {
+        "systems": [{ "id": "swade", "type": "system" }],
+        "recommends": [{ "id": "tokenmagic", "type": "module" }]
+    },
+    "license": "LICENSE",
+    "readme": "README.md"
+}

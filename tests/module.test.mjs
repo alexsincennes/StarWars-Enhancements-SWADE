@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { access, readFile } from "node:fs/promises";
+import test from "node:test";
+
+test("the local manifest loads the module and adds only GM tools in a SWADE world", async () => {
+    const root = new URL("../", import.meta.url);
+    const manifest = JSON.parse(await readFile(new URL("module.json", root), "utf8"));
+    for (const { src } of manifest.styles) await access(new URL(src, root));
+    assert.ok(manifest.relationships.systems.some(system => system.id === "swade"));
+    assert.ok(manifest.relationships.recommends.some(module => module.id === "tokenmagic"));
+    assert.ok(!manifest.relationships.requires?.length);
+
+    const initializers = new Map();
+    const hooks = new Map();
+    const settings = new Map();
+    Object.assign(globalThis, {
+        Hooks: {
+            once: (event, callback) => initializers.set(event, callback),
+            on: (event, callback) => hooks.set(event, callback),
+        },
+        game: {
+            system: { id: "swade" },
+            settings: { register: (namespace, key, config) => settings.set(`${namespace}.${key}`, config) },
+            user: { isGM: true },
+        },
+    });
+    for (const entryPoint of manifest.esmodules) await import(new URL(entryPoint, root));
+    initializers.get("init")();
+    assert.equal(settings.get(`${manifest.id}.hyperspaceCue`).scope, "world");
+
+    const controls = { tokens: { tools: { select: { order: 1 } } } };
+    const addTools = hooks.get("getSceneControlButtons");
+    game.user.isGM = false;
+    addTools(controls);
+    assert.deepEqual(Object.keys(controls.tokens.tools), ["select"]);
+
+    game.user.isGM = true;
+    addTools(controls);
+    const tools = Object.values(controls.tokens.tools).filter(tool => tool.button);
+    assert.deepEqual(tools.map(tool => tool.title), ["New datapad journal", "Hyperspace transition", "Toggle token hologram"]);
+    assert.ok(tools.every(tool => typeof tool.onChange === "function"));
+    assert.equal(controls.tokens.tools.select.order, 1);
+
+    hooks.clear();
+    settings.clear();
+    game.system.id = "other-system";
+    initializers.get("init")();
+    assert.equal(hooks.size, 0);
+    assert.equal(settings.size, 0);
+});

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 380">
+  <title>Subject portrait placeholder</title>
+  <defs>
+    <pattern id="scanlines" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 3.5h4" stroke="#aa6956" stroke-opacity=".22"/>
+    </pattern>
+  </defs>
+  <rect width="320" height="380" fill="#262d30"/>
+  <path d="M28 84V28h56m152 0h56v56M28 296v56h56m152 0h56v-56" fill="none" stroke="#d58d74" stroke-width="2"/>
+  <path d="M58 305v-24c0-48 51-75 102-75s102 27 102 75v24Z" fill="#9b6456"/>
+  <circle cx="160" cy="141" r="52" fill="#9b6456"/>
+  <path d="M40 190h240m-120-150v300" fill="none" stroke="#d58d74" stroke-dasharray="3 8" stroke-opacity=".65"/>
+  <rect width="320" height="380" fill="url(#scanlines)"/>
+</svg>
