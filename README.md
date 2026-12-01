@@ -1,16 +1,18 @@
 # Star Wars Enhancements for SWADE
 
-A local Foundry VTT module for **Savage Worlds Adventure Edition (SWADE)**, targeting **Foundry V14 / SWADE 6.0.4**. The SWADE Star Wars Companion can be enabled alongside it.
+A Foundry VTT module for **Savage Worlds Adventure Edition (SWADE)** that adds editable datapads and bounties, hyperspace scene transitions, and token holograms. It ports features from [StarWarsFFG-Enhancements](https://github.com/wrycu/StarWarsFFG-Enhancements) and targets **Foundry V14 / SWADE 6.0.4**. The SWADE Star Wars Companion can be enabled alongside it.
 
-## Local installation
+## Installation
 
-Copy or symlink this repository into your Foundry user data directory as `Data/modules/star-wars-enhancements-swade`, with `module.json` at the top level. For the default Linux location, run this from the repository:
+On the Foundry VTT **Setup** screen, go to **Add-on Modules** and click **Install Module**. Paste the following link into the **Manifest URL** field and click **Install**:
 
-```sh
-ln -s "$PWD" "$HOME/.local/share/FoundryVTT/Data/modules/star-wars-enhancements-swade"
+```text
+https://github.com/alexsincennes/StarWars-Enhancements-SWADE/releases/latest/download/module.json
 ```
 
-Restart Foundry, open your SWADE world, and enable **Star Wars Enhancements for SWADE** in **Manage Modules**.
+If prompted, let Foundry install the required dependencies: [Token Magic FX](https://foundryvtt.com/packages/tokenmagic) and its dependency [libWrapper](https://foundryvtt.com/packages/lib-wrapper).
+
+Launch your SWADE world as a GM and go to **Game Settings → Manage Modules**. Check **Star Wars Enhancements for SWADE**, accept the prompt to enable any required dependencies, and click **Save Module Settings**.
 
 ## Journal pages
 
@@ -21,7 +23,7 @@ Open an existing journal and choose **Add Page**. In the **Create Page** dialog,
 Open **Token Controls** on the left side of the canvas.
 
 - **Hyperspace transition** runs **Quick Jump** (entry then exit), **Enter Hyperspace** (entry only), or **Exit Hyperspace** (exit only). Select a destination and start the jump; the bundled clips play over the current view before the destination activates. Override either clip with a scene that has a short video as its initial level’s background, with **Token Vision** off. Skipping a clip or failing to play it uses Foundry’s native transition at arrival.
-- **Toggle token hologram** adds or removes the cyan glow, scanlines, and flicker on each selected token. Install and enable [Token Magic FX](https://foundryvtt.com/packages/tokenmagic) and its dependency libWrapper. Token Magic FX 0.8.4 is the reference V14 release. Unrelated Token Magic filters stay in place.
+- **Toggle token hologram** adds or removes the cyan glow, scanlines, and flicker on each selected token. Unrelated Token Magic FX filters stay in place.
 
 The launching GM advances the hyperspace stages. Slow player clients can miss part of a clip and will still be sent to the destination. Reloading and joining after the jump use the world’s active destination scene.
 
@@ -29,7 +31,7 @@ For a holding scene between **Enter Hyperspace** and **Exit Hyperspace**, set it
 
 ## Development
 
-Run `node --test` from the repository. See the [porting research](docs/porting-research.md) for upstream behavior, source attribution, and live-world acceptance checks.
+Run `node --test` from the repository.
 
 ## License
 

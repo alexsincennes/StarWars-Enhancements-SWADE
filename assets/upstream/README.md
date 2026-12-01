@@ -1,6 +1,6 @@
 # Bundled artwork and fonts
 
-These files are unchanged copies from [StarWarsFFG-Enhancements at `f83b120`](https://github.com/wrycu/StarWarsFFG-Enhancements/tree/f83b120851ff3d40df4e68f28e8803eb608a71a5), bundled for this local port. The port’s MIT license covers its code; the media retain their own terms. Upstream provides source links without explicit reuse terms for several items.
+These files are unchanged copies from [StarWarsFFG-Enhancements at `f83b120`](https://github.com/wrycu/StarWarsFFG-Enhancements/tree/f83b120851ff3d40df4e68f28e8803eb608a71a5), bundled for this port. The port’s MIT license covers its code; the media retain their own terms. Upstream provides source links without explicit reuse terms for several items.
 
 | Files | Credit and terms |
 | --- | --- |

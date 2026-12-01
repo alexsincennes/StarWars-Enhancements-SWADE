@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 
-test("the local manifest loads the module and adds only GM tools in a SWADE world", async () => {
+test("the manifest loads the module and adds only GM tools in a SWADE world", async () => {
     const root = new URL("../", import.meta.url);
     const manifest = JSON.parse(await readFile(new URL("module.json", root), "utf8"));
     for (const { src } of manifest.styles) await access(new URL(src, root));
     assert.ok(manifest.relationships.systems.some(system => system.id === "swade"));
-    assert.ok(manifest.relationships.recommends.some(module => module.id === "tokenmagic"));
-    assert.ok(!manifest.relationships.requires?.length);
+    assert.ok(
+        manifest.relationships.requires?.some(module => module.id === "tokenmagic" && module.type === "module"),
+        "Foundry should install and enable Token Magic FX as a required module",
+    );
     const english = manifest.languages?.find(language => language.lang === "en");
     assert.ok(english, "The page type labels are available in Foundry's Create Page dialog");
     const translation = JSON.parse(await readFile(new URL(english.path, root), "utf8"));
