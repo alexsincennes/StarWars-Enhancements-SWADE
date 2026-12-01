@@ -1,0 +1,15 @@
+.swe-hyperspace-video {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    object-fit: contain;
+    pointer-events: none;
+    visibility: hidden;
+}
+
+.swe-hyperspace-video--playing {
+    visibility: visible;
+}

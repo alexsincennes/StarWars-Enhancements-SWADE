@@ -6,6 +6,10 @@ const MODES = {
     enter: { label: "Enter Hyperspace", legs: ["enterId"] },
     exit: { label: "Exit Hyperspace", legs: ["exitId"] },
 };
+const BUNDLED_CLIPS = {
+    enterId: new URL("../assets/upstream/artwork/hyperspace-in.mp4", import.meta.url).href,
+    exitId: new URL("../assets/upstream/artwork/hyperspace-out.mp4", import.meta.url).href,
+};
 const PRELOAD_TIMEOUT_MS = 4000;
 const CLIP_TIMEOUT_MS = 20_000;
 const CUE_LIFETIME_MS = 40_000;
@@ -31,9 +35,13 @@ export async function openHyperspaceDialog() {
     ).join("");
     const scenes = [...game.scenes].sort((first, second) => first.name.localeCompare(second.name));
     const escape = foundry.utils.escapeHTML;
-    const sceneOptions = preferred => scenes.map(scene =>
-        `<option value="${escape(scene.id)}"${scene.name === preferred ? " selected" : ""}>${escape(scene.name)}</option>`,
+    const sceneOptions = choices => choices.map(scene =>
+        `<option value="${escape(scene.id)}">${escape(scene.name)}</option>`,
     ).join("");
+    const { VideoHelper } = foundry.helpers.media;
+    const clipOptions = sceneOptions(scenes.filter(scene =>
+        VideoHelper.hasVideoExtension(scene.initialLevel?.background?.src),
+    ));
 
     const choice = await foundry.applications.api.DialogV2.wait({
         window: { title: "Hyperspace transition", icon: "fa-solid fa-shuttle-space" },
@@ -43,24 +51,26 @@ export async function openHyperspaceDialog() {
                 <select id="swe-jump-mode" name="mode">${modeOptions}</select>
             </div>
             <div class="form-group">
-                <label for="swe-jump-enter">Entry clip scene</label>
+                <label for="swe-jump-enter">Entry clip</label>
                 <select id="swe-jump-enter" name="enterId">
-                    <option value="">No scene</option>${sceneOptions("Hyperspace (Enter)")}
+                    <option value="bundled">Bundled entry clip</option>
+                    <option value="">Skip entry clip</option>${clipOptions}
                 </select>
             </div>
             <div class="form-group">
-                <label for="swe-jump-exit">Exit clip scene</label>
+                <label for="swe-jump-exit">Exit clip</label>
                 <select id="swe-jump-exit" name="exitId">
-                    <option value="">No scene</option>${sceneOptions("Hyperspace (Exit)")}
+                    <option value="bundled">Bundled exit clip</option>
+                    <option value="">Skip exit clip</option>${clipOptions}
                 </select>
             </div>
             <div class="form-group">
                 <label for="swe-jump-destination">Destination</label>
                 <select id="swe-jump-destination" name="targetId" required>
-                    <option value="">Choose a scene</option>${sceneOptions()}
+                    <option value="">Choose a scene</option>${sceneOptions(scenes)}
                 </select>
             </div>
-            <p class="hint">Clip scenes play their video backgrounds once. Leave a clip blank to use Foundry’s scene transition.</p>`,
+            <p class="hint">The jump starts from the current view. The bundled clips play over it, or you can choose a scene with a video background for either clip.</p>`,
         buttons: [
             {
                 action: "jump",
@@ -103,8 +113,9 @@ export async function launchHyperspace(selection) {
         ui.notifications.warn("Choose an existing destination scene.");
         return;
     }
-    const legs = MODES[selection.mode].legs.map(field => selection[field]);
-    const sceneIds = legs.filter(Boolean);
+    const legs = MODES[selection.mode].legs.map(key => ({ key, choice: selection[key] ?? "bundled" }));
+    const clips = legs.filter(({ choice }) => choice);
+    const sceneIds = clips.filter(({ choice }) => choice !== "bundled").map(({ choice }) => choice);
     if (sceneIds.some(id => !game.scenes.get(id))) {
         ui.notifications.warn("Choose existing scenes for the hyperspace clips.");
         return;
@@ -128,9 +139,9 @@ export async function launchHyperspace(selection) {
             return;
         }
         let skippedClip = false;
-        for (const id of sceneIds) {
+        for (const { key, choice } of clips) {
             if (lastCueId && game.settings.get(MODULE_ID, SETTING)?.id !== lastCueId) return;
-            const cue = await publishCue("clip", id);
+            const cue = await publishCue("clip", choice === "bundled" ? { bundledClip: key } : { sceneId: choice });
             if (!cue) return;
             lastCueId = cue.id;
             if (!await receiveCue(cue, game.user.id)) skippedClip = true;
@@ -139,19 +150,19 @@ export async function launchHyperspace(selection) {
 
         const destination = game.scenes.get(targetId);
         if (!destination) throw new Error("The destination scene is no longer available.");
-        const fallback = skippedClip || sceneIds.length !== legs.length;
+        const fallback = skippedClip || clips.length !== legs.length;
         if (skippedClip) ui.notifications.warn("A hyperspace clip could not play. Using Foundry’s scene transition.");
         await destination.activate({ pullUsers: true, viewOptions: viewOptions(fallback) });
         // An activation can be ignored by a client whose canvas is still loading a clip.
         // The arrival cue cancels that clip and lets those clients converge when their canvas is idle.
         if (!lastCueId || game.settings.get(MODULE_ID, SETTING)?.id === lastCueId) {
-            await publishCue("arrival", targetId, fallback);
+            await publishCue("arrival", { sceneId: targetId, fallback });
         }
     } catch (error) {
         console.error(`${MODULE_ID} | Hyperspace jump failed`, error);
         ui.notifications.warn("The hyperspace jump could not finish. Choose an available destination in the Scenes tab.");
         if (lastCueId && game.settings.get(MODULE_ID, SETTING)?.id === lastCueId) {
-            await publishCue("arrival", game.scenes.active?.id ?? null).catch(recoveryError => {
+            await publishCue("arrival", { sceneId: game.scenes.active?.id ?? null }).catch(recoveryError => {
                 console.error(`${MODULE_ID} | Could not return viewers to the active scene`, recoveryError);
             });
         }
@@ -165,12 +176,11 @@ function clipInProgress() {
     return cue?.phase === "clip" && cue.expiresAt > game.time.serverTime;
 }
 
-async function publishCue(phase, sceneId, fallback = false) {
+async function publishCue(phase, details) {
     const cue = {
         id: foundry.utils.randomID(),
         phase,
-        sceneId,
-        fallback,
+        ...details,
         expiresAt: game.time.serverTime + CUE_LIFETIME_MS,
     };
     await game.settings.set(MODULE_ID, SETTING, cue);
@@ -195,7 +205,7 @@ function receiveCue(cue, userId) {
     const result = Promise.resolve(previous?.result)
         .then(() => playCue(cue, signal))
         .catch(error => {
-            console.warn(`${MODULE_ID} | Could not view hyperspace scene ${cue.sceneId}`, error);
+            console.warn(`${MODULE_ID} | Could not play hyperspace cue for ${cue.bundledClip ?? cue.sceneId}`, error);
             return false;
         });
     playback = { id: cue.id, controller, result };
@@ -203,8 +213,11 @@ function receiveCue(cue, userId) {
 }
 
 async function playCue(cue, signal) {
-    if (!canvas.initialized || game.settings.get("core", "noCanvas")) return false;
+    if (signal.aborted || !canvas.initialized || game.settings.get("core", "noCanvas")) return false;
     const clip = cue.phase === "clip";
+    if (clip && Object.hasOwn(BUNDLED_CLIPS, cue.bundledClip)) {
+        return playBundledClip(BUNDLED_CLIPS[cue.bundledClip], signal);
+    }
     while (!signal.aborted) {
         // Core's canvasReady fires before canvas.loading is cleared; Scene.view() needs an idle canvas.
         while (canvas.loading && !signal.aborted) await new Promise(resolve => setTimeout(resolve, 100));
@@ -232,7 +245,26 @@ function viewOptions(fallback) {
     return { transition: fallback ? { type: "wind" } : {} };
 }
 
-async function playVideoOnce(video, cueSignal) {
+async function playBundledClip(src, signal) {
+    const video = document.createElement("video");
+    video.className = "swe-hyperspace-video";
+    video.playsInline = true;
+    video.preload = "auto";
+    video.volume = game.settings.get("core", "globalAmbientVolume");
+    video.setAttribute("aria-hidden", "true");
+    video.addEventListener("playing", () => video.classList.add("swe-hyperspace-video--playing"), { once: true });
+    video.src = src;
+    document.body.append(video);
+    try {
+        return await playVideoOnce(video, signal, { retryMuted: true });
+    } finally {
+        video.remove();
+        video.removeAttribute("src");
+        video.load();
+    }
+}
+
+async function playVideoOnce(video, cueSignal, { retryMuted = false } = {}) {
     const signal = AbortSignal.any([cueSignal, AbortSignal.timeout(CLIP_TIMEOUT_MS)]);
     const listeners = new AbortController();
     const originalLoop = video.loop;
@@ -244,7 +276,11 @@ async function playVideoOnce(video, cueSignal) {
             video.addEventListener("ended", () => resolve(true), options);
             video.addEventListener("error", () => resolve(false), options);
         });
-        const play = Promise.resolve(video.play()).then(() => ended, () => false);
+        const play = video.play().catch(error => {
+            if (!retryMuted || signal.aborted || error.name !== "NotAllowedError") throw error;
+            video.muted = true;
+            return video.play();
+        }).then(() => ended, () => false);
         return await untilAborted(Promise.race([ended, play]), signal);
     } finally {
         listeners.abort();

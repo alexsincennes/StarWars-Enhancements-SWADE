@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
-import { launchHyperspace, registerHyperspace } from "../scripts/hyperspace.mjs";
+import { launchHyperspace, openHyperspaceDialog, registerHyperspace } from "../scripts/hyperspace.mjs";
 
 function sceneWorld({ playback = "normal", onPlay } = {}) {
     const events = [];
     const warnings = [];
     const videos = new Map();
+    const overlays = new Set();
     let setting;
     let latest = {};
     let startedPlayback;
@@ -27,11 +28,16 @@ function sceneWorld({ playback = "normal", onPlay } = {}) {
         async play() {
             this.paused = false;
             events.push(["play", this.id, this.currentTime, this.loop]);
+            if (this.src) {
+                events.push(["overlay", this.src.split("/").pop(), !!this.muted]);
+                if (playback === "blocked-audio" && !this.muted) throw new DOMException("Autoplay denied", "NotAllowedError");
+            }
             onPlay?.(this);
             startedPlayback();
             if (playback === "blocked") throw new Error("Autoplay denied");
             if (playback === "stalled") return new Promise(() => {});
             queueMicrotask(() => {
+                this.dispatchEvent(new Event("playing"));
                 this.ended = true;
                 this.dispatchEvent(new Event("ended"));
             });
@@ -40,6 +46,11 @@ function sceneWorld({ playback = "normal", onPlay } = {}) {
         pause() {
             this.paused = true;
         }
+
+        setAttribute() {}
+        removeAttribute(name) { delete this[name]; }
+        load() {}
+        remove() { overlays.delete(this); }
     }
 
     const scenes = new Map();
@@ -48,6 +59,7 @@ function sceneWorld({ playback = "normal", onPlay } = {}) {
         if (video) videos.set(id, video);
         scenes.set(id, {
             id,
+            name: id,
             async view(options) {
                 assert.ok(!canvas.loading, "Foundry refuses to view scenes while loading");
                 events.push(["view", id, options.transition.type]);
@@ -61,11 +73,16 @@ function sceneWorld({ playback = "normal", onPlay } = {}) {
             },
         });
     }
+    scenes[Symbol.iterator] = () => scenes.values();
     scenes.active = scenes.get("origin");
     scenes.preload = async (id, options) => events.push(["preload", id, options.broadcast]);
 
     Object.assign(globalThis, {
         HTMLVideoElement: SceneVideo,
+        document: {
+            createElement: () => Object.assign(new SceneVideo("overlay"), { classList: { add() {} } }),
+            body: { append: video => overlays.add(video) },
+        },
         canvas: { initialized: true, ready: true, loading: false, scene: null, primary: {} },
         ui: { notifications: { warn: message => warnings.push(message) } },
         foundry: { utils: { randomID: randomUUID } },
@@ -77,7 +94,10 @@ function sceneWorld({ playback = "normal", onPlay } = {}) {
             scenes,
             settings: {
                 register: (_namespace, _key, config) => { setting = config; },
-                get: (namespace, key) => namespace === "core" && key === "noCanvas" ? false : latest,
+                get: (namespace, key) => {
+                    if (namespace !== "core") return latest;
+                    return key === "globalAmbientVolume" ? 0.5 : false;
+                },
                 set: async (_namespace, _key, cue) => {
                     latest = cue;
                     setting.onChange(cue, {}, "gm");
@@ -93,6 +113,7 @@ function sceneWorld({ playback = "normal", onPlay } = {}) {
         warnings,
         playing,
         videos,
+        overlays,
         receive(phase, sceneId, sender = "gm", lifetime = 1000) {
             return setting.onChange({ id: randomUUID(), phase, sceneId, expiresAt: Date.now() + lifetime }, {}, sender);
         },
@@ -123,6 +144,46 @@ test("the three jump modes play only their selected clips, in order, then activa
             assert.equal(canvas.scene.id, "destination");
         });
     }
+});
+
+test("a Quick Jump with only a destination plays both bundled videos before activating it", async () => {
+    const { events, overlays } = sceneWorld();
+    await launchHyperspace({ mode: "quick", targetId: "destination" });
+    assert.deepEqual(events.filter(([type]) => type === "overlay" || type === "activate"), [
+        ["overlay", "hyperspace-in.mp4", false],
+        ["overlay", "hyperspace-out.mp4", false],
+        ["activate", "destination", undefined],
+    ]);
+    assert.equal(overlays.size, 0);
+});
+
+test("the bundled clip retries muted if the browser blocks autoplay with sound", async () => {
+    const { events, overlays, warnings } = sceneWorld({ playback: "blocked-audio" });
+    await launchHyperspace({ mode: "exit", exitId: "bundled", targetId: "destination" });
+    assert.deepEqual(events.filter(([type]) => type === "overlay" || type === "activate"), [
+        ["overlay", "hyperspace-out.mp4", false],
+        ["overlay", "hyperspace-out.mp4", true],
+        ["activate", "destination", undefined],
+    ]);
+    assert.deepEqual(warnings, []);
+    assert.equal(overlays.size, 0);
+});
+
+test("a regular JPEG map is available as a destination but cannot be selected as a clip override", async () => {
+    sceneWorld();
+    game.scenes.get("origin").initialLevel = { background: { src: "ravine.jpeg" } };
+    game.scenes.get("enter-scene").initialLevel = { background: { src: "entry.webm" } };
+    foundry.utils.escapeHTML = text => text;
+    foundry.helpers = { media: { VideoHelper: { hasVideoExtension: src => /\.webm$/i.test(src ?? "") } } };
+    let dialog;
+    foundry.applications = { api: { DialogV2: { wait: async config => { dialog = config; } } } };
+    await openHyperspaceDialog();
+    const clip = dialog.content.match(/name="enterId">([\s\S]*?)<\/select>/)[1];
+    const destination = dialog.content.match(/name="targetId" required>([\s\S]*?)<\/select>/)[1];
+    assert.match(clip, /^\s*<option value="bundled"/);
+    assert.match(clip, /value="enter-scene"/);
+    assert.doesNotMatch(clip, /value="origin"/);
+    assert.match(destination, /value="origin"/);
 });
 
 test("an invalid destination rejects the jump before preloading or switching", async () => {

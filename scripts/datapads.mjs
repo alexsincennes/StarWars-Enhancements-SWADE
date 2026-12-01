@@ -24,7 +24,7 @@ const TEMPLATES = {
                 <h2>Wanted</h2>
                 <div class="swe-datapad__record">
                     <figure>
-                        <img src="modules/${MODULE_ID}/assets/bounty-portrait.svg" alt="Placeholder portrait">
+                        <img src="modules/${MODULE_ID}/assets/upstream/artwork/planet.png" alt="Placeholder planet image">
                         <figcaption>Subject image</figcaption>
                     </figure>
                     <div>

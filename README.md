@@ -16,11 +16,13 @@ Restart Foundry, open your SWADE world, and enable **Star Wars Enhancements for 
 
 Open **Token Controls** on the left side of the canvas.
 
-- **New datapad journal** creates a Datapad, Large datapad, or Bounty as a private, editable journal. Use the journal editor to add content or replace the bounty portrait. Share the finished handout using Foundry’s journal permissions or **Show Players**.
-- **Hyperspace transition** runs **Quick Jump** (entry then exit), **Enter Hyperspace** (entry only), or **Exit Hyperspace** (exit only), then activates the selected destination. For each clip, create a scene, turn off **Token Vision** in its **Visibility** settings, and set a short MP4 or WebM (up to 20 seconds) as the initial scene level’s background. Scenes named `Hyperspace (Enter)` and `Hyperspace (Exit)` are selected automatically. Clip scenes and the destination should be separate scenes. To stay in hyperspace between jumps, select a holding scene as the destination for **Enter Hyperspace**. Blank clip slots use Foundry’s native transition; the module does not bundle video.
+- **New datapad journal** creates a Datapad, Large datapad, or Bounty as a private, editable journal with the original artwork. Use the journal editor to add content or replace the bounty image. Share the finished handout using Foundry’s journal permissions or **Show Players**.
+- **Hyperspace transition** runs **Quick Jump** (entry then exit), **Enter Hyperspace** (entry only), or **Exit Hyperspace** (exit only). Select a destination and start the jump; the bundled clips play over the current view before the destination activates. Override either clip with a scene that has a short video as its initial level’s background, with **Token Vision** off. Skipping a clip or failing to play it uses Foundry’s native transition at arrival.
 - **Toggle token hologram** adds or removes the cyan glow, scanlines, and flicker on each selected token. Install and enable [Token Magic FX](https://foundryvtt.com/packages/tokenmagic) and its dependency libWrapper. Token Magic FX 0.8.4 is the reference V14 release. Unrelated Token Magic filters stay in place.
 
 The launching GM advances the hyperspace stages. Slow player clients can miss part of a clip and will still be sent to the destination. Reloading and joining after the jump use the world’s active destination scene.
+
+For a holding scene between **Enter Hyperspace** and **Exit Hyperspace**, set its background to `modules/star-wars-enhancements-swade/assets/upstream/artwork/hyperspace.png` and select it as the destination of the entry jump.
 
 ## Development
 
@@ -28,7 +30,7 @@ Run `node --test` from the repository. See the [porting research](docs/porting-r
 
 ## License
 
-This project uses the [MIT License](LICENSE).
+The module code uses the [MIT License](LICENSE). The bundled artwork and fonts have separate [credits and license information](assets/upstream/README.md).
 
 ## Credits
 

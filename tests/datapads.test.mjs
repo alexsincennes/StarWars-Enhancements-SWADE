@@ -55,7 +55,7 @@ test("each choice creates and opens a private, editable journal with the intende
             assert.match(page.text.content, new RegExp(`\\b${wrapper}\\b`));
             if (template === "bounty") {
                 assert.match(page.text.content, /<table>/);
-                assert.match(page.text.content, /<img /);
+                assert.match(page.text.content, /<img [^>]*src="[^"]*assets\/upstream\/artwork\/planet\.png"/);
             }
             assert.deepEqual(rendered, [{ force: true }]);
         });
